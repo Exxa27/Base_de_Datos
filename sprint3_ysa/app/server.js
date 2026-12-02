@@ -1,4 +1,4 @@
-// API de solo lectura para La Penal (PostgreSQL + MongoDB). Uso: npm install && npm start
+// API de La Penal (PostgreSQL + MongoDB): consultas y gestión por permisos. Uso: npm install && npm start
 const express = require('express');
 const path = require('path');
 const session = require('express-session');
@@ -157,6 +157,9 @@ app.get('/api/recluso/:id', requireAuth, ruta(async (req, res) => {
     traslados, contactos, castigos, visitas, consultas,
   });
 }));
+
+// Gestión (alta / cambios / bajas) según los permisos del rol: ver gestion.js
+require('./gestion')(app, { pool, sql, mdb });
 
 const PUERTO = process.env.PORT || 3000;
 mongo.connect().then(() => app.listen(PUERTO, () => console.log(`La Penal en http://localhost:${PUERTO}`)))

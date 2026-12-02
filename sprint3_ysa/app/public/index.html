@@ -25,6 +25,29 @@ th{position:sticky;top:0;background:#222;color:var(--y);white-space:nowrap}
 h3{color:var(--y);margin:18px 0 6px}.err{color:#ff6b6b}
 .ficha{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px;background:var(--panel);padding:12px;border-radius:6px;border:1px solid var(--line)}
 .ficha b{display:block;color:var(--mut);font-weight:400;font-size:12px}
+/* Gestión */
+.gpanel{display:none}.gpanel.on{display:block}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px 14px;margin:12px 0}
+.card h4{margin:0 0 10px;color:var(--y);font-size:15px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.card h4 small{color:var(--mut);font-weight:400;font-size:12px}
+.frm{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px 12px;align-items:end}
+.frm label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--mut)}
+.frm label.ancho{grid-column:1/-1}
+.frm input,.frm select,.frm textarea{width:100%}
+textarea{font:inherit;background:#111;color:var(--tx);border:1px solid var(--line);border-radius:6px;padding:7px 12px;min-height:58px}
+.frm input,.frm select{background:#111}
+.frm fieldset{grid-column:1/-1;border:1px dashed var(--line);border-radius:6px;padding:8px 10px;display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px 12px}
+.frm fieldset legend{color:var(--y);font-size:12px;padding:0 4px}
+.acciones{grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap;margin-top:4px}
+button.prim{background:var(--y);color:#111;border-color:var(--y);font-weight:600}button.prim:hover{color:#111;filter:brightness(1.1)}
+button.peligro{border-color:#7a2b2b;color:#ff8a8a}button.peligro:hover{border-color:#ff6b6b;color:#ff6b6b}
+button.mini{padding:3px 8px;font-size:12px}
+input:disabled,select:disabled,textarea:disabled{opacity:.6}
+.aviso{padding:8px 12px;border-radius:6px;margin:8px 0;border:1px solid var(--line)}
+.aviso.ok{border-color:#2f7a3b;color:#7ee28f}.aviso.mal{border-color:#7a2b2b;color:#ff8a8a}
+#toast{position:fixed;right:18px;bottom:18px;max-width:420px;z-index:9;display:none}#toast.on{display:block;background:#1b1b1b}
+.etq{display:inline-block;font-size:11px;padding:1px 7px;border-radius:9px;border:1px solid var(--line);color:var(--mut);margin:2px}
+.etq.si{border-color:#2f7a3b;color:#7ee28f}
 </style>
 </head>
 <body>
@@ -60,6 +83,7 @@ h3{color:var(--y);margin:18px 0 6px}.err{color:#ff6b6b}
   <button data-t="pg">Tablas y vistas (PostgreSQL)</button>
   <button data-t="mg">Colecciones (MongoDB)</button>
   <button data-t="fic">Ficha de recluso</button>
+  <button data-t="ges">Gestión</button>
 </nav>
 <main>
   <section id="rep" class="on"><div class="row" id="repBtns"></div><div id="repOut"></div></section>
@@ -69,12 +93,57 @@ h3{color:var(--y);margin:18px 0 6px}.err{color:#ff6b6b}
     <div class="row"><input id="q" placeholder="Nombre o ID del recluso"><button id="buscar">Buscar</button></div>
     <div class="row" id="resultados"></div><div id="fichaOut"></div>
   </section>
+  <!-- Gestión: altas, cambios y bajas según los permisos del rol (ver gestion.js) -->
+  <section id="ges">
+    <div class="row" id="gSub">
+      <button data-g="gRec" class="on">Reclusos, traslados y visitas</button>
+      <button data-g="gEmp">Empleados</button>
+    </div>
+    <div id="gPermisos" class="m"></div>
+    <div id="gRec" class="gpanel on">
+      <div class="row">
+        <input id="gQ" placeholder="Nombre o ID del recluso">
+        <button id="gBuscar">Buscar</button>
+        <button id="gNuevo" class="prim" hidden>+ Nuevo recluso</button>
+      </div>
+      <div class="row" id="gRes"></div>
+      <div id="gOut"></div>
+    </div>
+    <div id="gEmp" class="gpanel">
+      <div class="row">
+        <input id="eQ" placeholder="Nombre, ID o puesto">
+        <button id="eBuscar">Buscar</button>
+        <button id="eNuevo" class="prim" hidden>+ Nuevo empleado</button>
+      </div>
+      <div id="eForm"></div>
+      <div id="eOut"></div>
+    </div>
+  </section>
 </main>
+<div id="toast" class="aviso"></div>
 <script>
 const $ = (s) => document.querySelector(s);
 const esc = (v) => String(v).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const fmt = (v) => v == null ? '—' : typeof v === 'object' ? JSON.stringify(v)
+// Documentos embebidos de MongoDB: en la celda va un resumen legible, no el JSON completo
+//   objeto con "descripcion…" -> esa descripción   (delito, tipo_incidente, sanción)
+//   objeto con "monto"        -> el monto           (fianza)
+//   arreglo de valores        -> separados por coma
+//   arreglo de objetos        -> "N registros"      (registros, castigos, cargos_previos)
+const resumen = (v) => {
+  if (Array.isArray(v)) {
+    if (!v.length) return '—';
+    if (v.every((x) => x === null || typeof x !== 'object')) return v.map(fmt).join(', ');
+    return `${v.length} registro${v.length === 1 ? '' : 's'}`;
+  }
+  const desc = Object.keys(v).find((k) => k.startsWith('descripcion'));
+  if (desc) return v[desc];
+  if ('monto' in v) return '$' + Number(v.monto).toLocaleString('es-MX', { minimumFractionDigits: 2 });
+  return Object.entries(v).filter(([k]) => !k.startsWith('id_')).map(([k, x]) => `${k}: ${fmt(x)}`).join(' · ');
+};
+const fmt = (v) => v == null ? '—' : typeof v === 'object' ? resumen(v)
   : /^\d{4}-\d\d-\d\dT/.test(v) ? v.slice(0, 16).replace('T', ' ').replace(' 00:00', '') : v;
+// Detalle completo del embebido al pasar el mouse sobre la celda
+const detalle = (v) => (v && typeof v === 'object' ? ` title="${esc(JSON.stringify(v, null, 2))}" style="cursor:help"` : '');
 // Todas las peticiones llevan la cookie de sesión; si caducó, se vuelve al login.
 const api = async (u) => {
   const r = await fetch(u, { credentials: 'include' });
@@ -92,7 +161,7 @@ function mostrar(rows, el) {
   const tb = el.querySelector('tbody'), cnt = el.querySelector('.m');
   const pintar = (q) => {
     const f = rows.filter((r) => !q || JSON.stringify(r).toLowerCase().includes(q));
-    tb.innerHTML = f.map((r) => `<tr>${cols.map((c) => `<td>${esc(fmt(r[c]))}</td>`).join('')}</tr>`).join('');
+    tb.innerHTML = f.map((r) => `<tr>${cols.map((c) => `<td${detalle(r[c])}>${esc(fmt(r[c]))}</td>`).join('')}</tr>`).join('');
     cnt.textContent = `${f.length} de ${rows.length} filas`;
   };
   el.querySelector('.f').oninput = (e) => pintar(e.target.value.toLowerCase());
@@ -159,5 +228,6 @@ $('#logout').onclick = async () => {
 
 init();
 </script>
+<script src="/gestion.js"></script>
 </body>
 </html>
