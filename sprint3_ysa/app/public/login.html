@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>La Penal · Iniciar sesión</title>
+<style>
+:root{--bg:#111;--panel:#1b1b1b;--line:#333;--tx:#eee;--mut:#999;--y:#f7c948}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.45 system-ui,sans-serif;min-height:100vh;display:flex;flex-direction:column}
+header{padding:14px 20px;border-bottom:4px solid var(--y);background:repeating-linear-gradient(135deg,#111 0 14px,#1a1a1a 14px 28px)}
+h1{margin:0;font-size:22px;letter-spacing:2px;text-transform:uppercase}h1 span{color:var(--y)}
+main{flex:1;display:grid;place-items:center;padding:24px 20px}
+.card{width:100%;max-width:360px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:22px}
+.card h2{margin:0 0 18px;font-size:18px;color:var(--y);letter-spacing:1px}
+label{display:block;margin:12px 0 6px;color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.5px}
+input,button{font:inherit;width:100%;background:#141414;color:var(--tx);border:1px solid var(--line);border-radius:6px;padding:10px 12px}
+input:focus,button:focus{outline:2px solid var(--y);outline-offset:1px}
+button{margin-top:20px;cursor:pointer;text-transform:uppercase;letter-spacing:1px;font-weight:600}
+button:hover:not(:disabled){border-color:var(--y);color:var(--y)}
+button:disabled{opacity:.55;cursor:progress}
+.err{color:#ff6b6b;margin:12px 0 0;font-size:13px}
+.pie{color:var(--mut);text-align:center;margin-top:14px;font-size:12px}
+</style>
+</head>
+<body>
+<header><h1>La <span>Penal</span> · Acceso</h1></header>
+<main>
+  <form id="form" class="card" autocomplete="on">
+    <h2>Iniciar sesión</h2>
+    <label for="username">Usuario</label>
+    <input id="username" name="username" type="text" autocomplete="username" maxlength="50" required autofocus>
+    <label for="password">Contraseña</label>
+    <input id="password" name="password" type="password" autocomplete="current-password" required>
+    <button id="enviar" type="submit">Entrar</button>
+    <p id="error" class="err" role="alert" hidden></p>
+  </form>
+</main>
+<p class="pie">Sistema penitenciario · Equipo Rojo · Base de Datos</p>
+<script>
+const $ = (s) => document.querySelector(s);
+const form = $('#form'), boton = $('#enviar'), error = $('#error');
+
+// Con sesión abierta no tiene sentido mostrar el formulario otra vez
+(async () => {
+  try {
+    const r = await fetch('/api/me', { credentials: 'include' });
+    if (r.ok) location.replace('/index.html');
+  } catch (_) { /* sin servidor: el usuario se queda en el formulario */ }
+})();
+
+form.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const mostrarError = (texto) => { error.textContent = texto; error.hidden = false; };
+  error.hidden = true;
+  boton.disabled = true;                       // evita dobles envíos
+  boton.textContent = 'Entrando…';
+  try {
+    const r = await fetch('/api/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify({ username: $('#username').value.trim(), password: $('#password').value }),
+    });
+    if (r.ok) { location.replace('/index.html'); return; }
+    // 400 y 401 comparten mensaje: no se revela si el usuario existe
+    const d = await r.json().catch(() => ({}));
+    mostrarError(r.status === 429
+      ? (d.error || 'Demasiados intentos. Espera unos minutos.')
+      : 'Usuario o contraseña incorrectos');
+  } catch (_) {
+    mostrarError('No se pudo conectar con el servidor');
+  } finally {
+    boton.disabled = false;
+    boton.textContent = 'Entrar';
+    $('#password').value = '';                 // no conservar la contraseña en el formulario
+  }
+});
+</script>
+</body>
+</html>

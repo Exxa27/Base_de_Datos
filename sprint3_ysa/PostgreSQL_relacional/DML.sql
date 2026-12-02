@@ -136,6 +136,8 @@ INSERT INTO rol_permiso (id_rol, id_permiso) VALUES
   (15, 18),
   (15, 19);
 
+-- Contraseñas SOLO como hash bcrypt ($2b$); ninguna en texto plano.
+-- Los usuarios de la app (admin/guardia/consulta) los crea seed_usuarios.js.
 -- usuario: 130 registros
 INSERT INTO usuario (id_usuario, id_rol, nombre_usuario, contrasena_hash, estatus, fecha_registro) VALUES
   (1, 1, 'administrador', '$2b$10$OzNa7JlHV21Htare/OzLX.RwRqxdLUgc/FGFtKbk5umJyQtL1aQwm', 'activo', '2024-04-24 19:22:21'),

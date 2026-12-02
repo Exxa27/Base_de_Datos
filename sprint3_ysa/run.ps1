@@ -150,6 +150,16 @@ function Invoke-Postgres {
     $salidaDql = Join-Path $DirPg "DQL_resultados.txt"
     Invoke-Comando "Falló DQL.sql" { Invoke-Psql -d $BaseDatos -o $salidaDql -f (Join-Path $DirPg "DQL.sql") }
     Write-Host "Resultados de los reportes: $salidaDql"
+
+    # Usuarios de la app web (admin, guardia, consulta): hash bcrypt creado con Node
+    Write-Host "Sembrando usuarios de la aplicación (admin, guardia, consulta)..."
+    $seedUsuarios = Join-Path $DirPg "seed_usuarios.js"
+    if ((Get-Command node -ErrorAction SilentlyContinue) -and (Test-Path -LiteralPath (Join-Path $PSScriptRoot "app\node_modules"))) {
+        Invoke-Comando "Falló seed_usuarios.js" { node $seedUsuarios }
+    } else {
+        Write-Host "Aviso: falta Node o 'npm install' dentro de app\. Para sembrar los usuarios después:" -ForegroundColor Yellow
+        Write-Host "  cd app; npm install; cd ..; node PostgreSQL_relacional\seed_usuarios.js" -ForegroundColor Yellow
+    }
     Write-Host "PostgreSQL listo." -ForegroundColor Green
 }
 
@@ -215,6 +225,7 @@ function Invoke-Verificar {
     Write-Host "Coherencia entre motores: OK ($reclusos reclusos; id_recluso máximo en Mongo $maxMongo <= $maxPg en PostgreSQL)" -ForegroundColor Green
     Write-Host ""
     Write-Host "Usuarios de prueba: administrador, director, medico, custodio... / contraseña: Prueba123!"
+    Write-Host "Usuarios de la app web: admin / admin123, guardia / guardia123, consulta / consulta123 (ver LOGIN.md)"
 }
 
 # ---------------------------------------------------------------------
