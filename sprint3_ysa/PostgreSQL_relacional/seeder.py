@@ -14,6 +14,10 @@ Uso:
 Los datos son reproducibles: la semilla es fija (SEMILLA).
 Todos los usuarios de prueba comparten la contraseña CONTRASENA_PRUEBA,
 pero cada uno tiene un hash bcrypt distinto (sal aleatoria por usuario).
+Las contraseñas nunca se escriben en claro: DML.sql solo lleva el hash.
+
+Al final se ejecuta seed_usuarios.js para crear/actualizar los usuarios de la
+aplicación web (admin, guardia, consulta). Usa --sin-usuarios para omitirlo.
 
 Por defecto DML.sql se escribe junto a este script (PostgreSQL_relacional/) y seeds.json en
 ../Mongo_noRelacional/ (si existe). Con --salida DIR ambos van a la misma carpeta.
@@ -22,8 +26,10 @@ import argparse
 import json
 import os
 import random
-import unicodedata
 import re
+import shutil
+import subprocess
+import unicodedata
 from collections import OrderedDict
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
@@ -1397,6 +1403,9 @@ def escribir_dml(ruta):
         tabla = TABLAS[nombre]
         filas, pk = tabla["filas"], tabla["pk"]
         columnas = list(filas[0].keys())
+        if nombre == "usuario":
+            lineas.append("-- Contraseñas SOLO como hash bcrypt ($2b$); ninguna en texto plano.")
+            lineas.append("-- Los usuarios de la app (admin/guardia/consulta) los crea seed_usuarios.js.")
         lineas.append(f"-- {nombre}: {len(filas)} registros")
         for i in range(0, len(filas), LOTE_INSERT):
             valores = ",\n".join(
@@ -1446,6 +1455,38 @@ def resumen():
     print(f"\nUsuarios de prueba: nombre del rol (p. ej. 'administrador') / contraseña '{CONTRASENA_PRUEBA}'")
 
 
+def sembrar_usuarios_app():
+    """Crea/actualiza los usuarios de la app web (admin, guardia, consulta).
+
+    Delega en seed_usuarios.js (bcrypt + PostgreSQL). Es best-effort: si falta
+    Node, las dependencias de app/ o la base de datos, solo avisa y no falla la
+    generación de datos.
+    """
+    script = Path(__file__).resolve().parent / "seed_usuarios.js"
+    if not script.exists():
+        return
+    if not shutil.which("node"):
+        print("\nAviso: no se encontró Node; se omite seed_usuarios.js "
+              "(la app se quedaría sin los usuarios admin/guardia/consulta).")
+        return
+    if not (Path(__file__).resolve().parent.parent / "app" / "node_modules").is_dir():
+        print("\nAviso: falta 'npm install' dentro de app/; se omite seed_usuarios.js.")
+        return
+    try:
+        r = subprocess.run(["node", str(script)], capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", timeout=180)
+    except (OSError, subprocess.SubprocessError) as e:
+        print(f"\nAviso: no se pudo ejecutar seed_usuarios.js ({e}).")
+        return
+    if r.returncode == 0:
+        print(r.stdout.strip())
+    else:
+        print("\nAviso: seed_usuarios.js falló (¿PostgreSQL levantado y DDL/DML cargados?).")
+        detalle = (r.stderr or r.stdout).strip()
+        if detalle:
+            print("  " + detalle.splitlines()[-1][:300])
+
+
 # ---------------------------------------------------------------------
 # Programa principal
 # ---------------------------------------------------------------------
@@ -1455,6 +1496,8 @@ def main():
     parser.add_argument("--salida", default=None,
                         help="carpeta única para DML.sql y seeds.json "
                              "(por defecto: DML.sql junto al seeder y seeds.json en ../Mongo_noRelacional)")
+    parser.add_argument("--sin-usuarios", action="store_true",
+                        help="no ejecutar seed_usuarios.js al final (usuarios de la app web)")
     args = parser.parse_args()
     if args.salida:
         carpeta_pg = carpeta_mongo = Path(args.salida)
@@ -1487,6 +1530,8 @@ def main():
     escribir_json(carpeta_mongo / "seeds.json")
     resumen()
     print(f"\nEscrito: {carpeta_pg / 'DML.sql'}\n         {carpeta_mongo / 'seeds.json'}\n         {carpeta_mongo / 'seeds'}{os.sep}<colección>.json")
+    if not args.sin_usuarios:
+        sembrar_usuarios_app()
 
 
 if __name__ == "__main__":
